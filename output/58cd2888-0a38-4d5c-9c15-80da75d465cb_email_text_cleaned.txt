@@ -1,0 +1,32 @@
+=== METADATA ===
+doc_id: 58cd2888-0a38-4d5c-9c15-80da75d465cb
+source_type: email_text
+origin: INLINE_TEXT
+file_type: text/plain
+created_at_utc: 2026-02-05T15:46:46Z
+submitted_by: unknown
+
+=== CLEANED_TEXT ===
+Requirements
+- Appointment + Queue System (Phase 1) | CarePlus Clinics
+1) Appointment booking (web + mobile responsive):
+- Patient enters: Name, Phone, Age, Gender, Doctor, Preferred date/time, Reason for visit.
+- Booking confirmation should be sent on WhatsApp + SMS.
+- Patient can reschedule/cancel from the booking link.
+2) Clinic queue:
+- Reception can check-in a patient when they arrive.
+- Live queue should show patients per doctor with status: Checked-in / In-Consultation / Completed.
+- Patients should be able to view their queue number and estimated waiting time.
+3) Doctor view:
+- Doctors see today’s schedule with patient name + reason.
+- Doctor can mark “In consultation” and “Completed”.
+Notifications:
+- Reminder to patient 1 hour before appointment.
+- If doctor is delayed by >15 minutes, notify waiting patients.
+Non-functional:
+- Must work for 3 clinics initially (separate timings).
+- Staff login required (basic roles: Reception, Doctor, Admin).
+- Export daily appointment report to Excel.
+Out of scope
+for Phase 1:
+- Billing integration, payments, feedback collection (Phase 2)

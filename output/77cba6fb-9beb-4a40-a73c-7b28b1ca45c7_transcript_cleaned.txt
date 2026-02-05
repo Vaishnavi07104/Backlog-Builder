@@ -1,0 +1,53 @@
+=== METADATA ===
+doc_id: 77cba6fb-9beb-4a40-a73c-7b28b1ca45c7
+source_type: meeting_transcript
+origin: INLINE_TEXT
+file_type: text/plain
+created_at_utc: 2026-02-05T16:07:32Z
+submitted_by: unknown
+
+=== CLEANED_TEXT ===
+**Phase 1 Appointment + Queue System Requirements**
+
+*   **Functional Requirements:**
+    *   Online booking system for appointments.
+    *   Patient name, phone, age, gender, doctor, date, time, and reason for visit capture.
+    *   Patient rescheduling/cancellation via booking link.
+    *   Queue management: Live queue per doctor, showing Checked-in, In Consultation, and Completed.
+    *   Patient queue number and estimated waiting time display.
+    *   Appointment reminders (one hour before).
+    *   Notifications for doctor delays exceeding 15 minutes.
+*   **Non-Functional Requirements:**
+    *   3 Clinics initially.
+    *   Staff login with roles: Reception, Doctor, Admin.
+    *   Daily appointment export to Excel.
+*   **Constraints/Assumptions:**
+    *   Existing phone and WhatsApp systems to be integrated.
+    *   Limited initial budget for Phase 1.
+*   **Open Questions/Risks/Blockers:**
+    *   WhatsApp integration – potential API limitations.
+    *   Doctor scheduling system integration – potential data synchronization challenges.
+    *   Patient data privacy and security – compliance with regulations.
+*   **Scope:** Phase 1 – Initial implementation for 3 clinics.
+*   **Out-of-Scope:** Billing and payments.
+
+**Decisions & Agreements:**
+
+*   Prioritize booking functionality.
+*   Confirm WhatsApp integration approach.
+*   Define clear roles and responsibilities for each team.
+
+**Action Items:**
+
+*   **Product Manager:** Finalize booking flow design.
+*   **Dev Lead:** Develop booking API integration.
+*   **Doctor Rep:** Create doctor schedule template.
+*   **Amit:** Confirm meeting schedule.
+
+**Timeline:**
+
+*   Phase 1: 2 weeks.
+
+**Notes:**
+
+*   Focus on core functionality – appointment scheduling and queue management.

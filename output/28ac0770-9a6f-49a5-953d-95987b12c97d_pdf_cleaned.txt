@@ -1,0 +1,36 @@
+=== METADATA ===
+doc_id: 28ac0770-9a6f-49a5-953d-95987b12c97d
+source_type: pdf_text
+origin: C:\Users\Vaishnavi\Downloads\sample_requirements.pdf
+file_type: application/pdf
+created_at_utc: 2026-02-05T17:02:19Z
+submitted_by: unknown
+pages: 2
+
+=== CLEANED_TEXT ===
+Problem statement:
+CarePlus Clinics’ current appointment management system is inefficient due to manual processes, leading to congestion and patient queries.
+
+Scope (Phase 1):
+- Appointment Booking: Web/mobile interface for patient booking.
+- Fields: Patient Name, Phone Number, Age, Gender, Doctor, Date & Time, Reason for Visit.
+- After booking: WhatsApp + SMS confirmation, Reschedule/Cancel via booking link.
+- Clinic Queue Management: Reception checks in patients, live queue per doctor with statuses (Checked-in, In Consultation, Completed).
+- Doctor Dashboard: View schedule, patient name, reason, mark In Consultation/Completed.
+
+Non-Functional Requirements:
+- Support 3 clinics initially.
+- Role-based login: Reception, Doctor, Admin.
+- Daily appointment export to Excel.
+
+Assumptions:
+- WhatsApp API provider will be finalized.
+
+Risks:
+- API provider delays.
+
+Open Questions:
+- UI wireframes are pending.
+
+--- Page 3
+- --
