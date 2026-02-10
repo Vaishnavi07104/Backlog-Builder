@@ -2,10 +2,11 @@
 Cleaning logic: type detection, normalization, and Ollama calls.
 """
 import re
-from typing import Tuple
 import pdfplumber
+from typing import Optional
 from pathlib import Path
-from .ollama_client import call_ollama
+
+from .ollama_client import call_ollama, CLEAN_MODEL
 
 
 # Regular expressions for detection
@@ -22,11 +23,9 @@ def detect_input_type(text: str) -> str:
     if not text.strip():
         return "plain"
 
-    # Check for email headers
     if EMAIL_HEADERS.search(text):
         return "email"
 
-    # Check for transcript patterns (timestamps or speaker labels)
     if TRANSCRIPT_TIMESTAMP.search(text) or TRANSCRIPT_SPEAKER.search(text):
         return "transcript"
 
@@ -34,20 +33,14 @@ def detect_input_type(text: str) -> str:
 
 
 def normalize_email_text(raw: str) -> str:
-    """
-    Minimal normalization for email text.
-    Replicates logic from ingest-email.py.
-    """
     t = (raw or "").strip()
     t = t.replace("\r\n", "\n").replace("\r", "\n")
     t = re.sub(r"[ \t]+", " ", t)
 
-    # Headers
     header_keys = ["From:", "To:", "CC:", "Cc:", "BCC:", "Bcc:", "Date:", "Subject:"]
     for k in header_keys:
         t = re.sub(rf"\s*({re.escape(k)})\s*", r"\n\1 ", t)
 
-    # Section markers
     section_markers = [
         "Hi Team,", "Hello,", "Hi,", "Dear Team,", "Dear Sir", "Dear Madam",
         "Scope (Phase 1):", "Scope:", "Notifications:", "Non-functional:", "Non functional:",
@@ -56,45 +49,30 @@ def normalize_email_text(raw: str) -> str:
     for m in section_markers:
         t = re.sub(rf"\s*({re.escape(m)})\s*", r"\n\1\n", t)
 
-    # Numbered items
     t = re.sub(r"\s(\d+\))\s*", r"\n\1 ", t)
-
-    # Dash bullets
     t = re.sub(r"\s-\s*", r"\n- ", t)
 
-    # Collapse newlines
     t = re.sub(r"\n{3,}", "\n\n", t).strip()
     t = re.sub(r"^\n+", "", t)
     return t
 
 
 def normalize_transcript_text(raw: str) -> str:
-    """
-    Minimal normalization for transcript text.
-    Replicates logic from ingest-transcript.py.
-    """
     t = (raw or "").strip()
     t = t.replace("\r\n", "\n").replace("\r", "\n")
     t = re.sub(r"[ \t]+", " ", t)
 
-    # Timestamps on their own line
     t = re.sub(r"\s(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)\s", r"\n\1\n", t)
     t = re.sub(r"\s(\[\d{1,2}:\d{2}(?::\d{2})?\])\s", r"\n\1\n", t)
 
-    # Speaker labels on new line
     t = re.sub(r"\s([A-Z][A-Za-z0-9_\- ]{0,30}):\s", r"\n\1: ", t)
 
-    # Collapse excessive newlines
     t = re.sub(r"\n{3,}", "\n\n", t).strip()
     t = re.sub(r"^\n+", "", t)
     return t
 
 
 def normalize_pdf_text(raw: str) -> str:
-    """
-    Minimal normalization for PDF extracted text.
-    Replicates logic from ingest-pdf.py.
-    """
     t = (raw or "").strip()
     t = t.replace("\r\n", "\n").replace("\r", "\n")
     t = re.sub(r"[ \t]+", " ", t)
@@ -112,8 +90,11 @@ def normalize_pdf_text(raw: str) -> str:
     return t
 
 
+# ---------------------------
+# CLEANERS (ALL FIXED)
+# ---------------------------
+
 def clean_email_text(email_text: str) -> str:
-    """Clean email text using Ollama."""
     normalized = normalize_email_text(email_text)
 
     system = "You follow instructions exactly."
@@ -142,15 +123,12 @@ EMAIL_TEXT:
 >>>
 """.strip()
 
-    result = call_ollama(system, user)
-
-    # Enforce strict rules
+    result = call_ollama(system, user, model=CLEAN_MODEL, temperature=0.0)
     result = enforce_strict_email_rules(result)
     return result
 
 
 def enforce_strict_email_rules(text: str) -> str:
-    """Deterministic enforcement for email cleaning."""
     if not text:
         return ""
 
@@ -183,7 +161,6 @@ def enforce_strict_email_rules(text: str) -> str:
 
 
 def clean_transcript_text(transcript_text: str) -> str:
-    """Clean transcript text using Ollama."""
     normalized = normalize_transcript_text(transcript_text)
 
     system = "You follow instructions exactly."
@@ -220,15 +197,13 @@ TRANSCRIPT_TEXT:
 >>>
 """.strip()
 
-    result = call_ollama(system, user)
-
-    # Enforce strict rules
+    # ✅ FIX: pass model
+    result = call_ollama(system, user, model=CLEAN_MODEL, temperature=0.0)
     result = enforce_strict_transcript_rules(result)
     return result
 
 
 def enforce_strict_transcript_rules(text: str) -> str:
-    """Deterministic enforcement for transcript cleaning."""
     if not text:
         return ""
 
@@ -268,8 +243,8 @@ def enforce_strict_transcript_rules(text: str) -> str:
     return result.strip()
 
 
-def clean_pdf_text(extracted_text: str) -> str:
-    """Clean PDF text using Ollama."""
+def clean_pdf_text_llm(extracted_text: str) -> str:
+    """Optional: LLM cleaning (slow)."""
     normalized = normalize_pdf_text(extracted_text)
 
     system = "You follow instructions exactly."
@@ -280,7 +255,6 @@ REMOVE COMPLETELY:
 - Page headers/footers (repeated lines, page numbers)
 - Table of contents, indexes (unless they contain requirements)
 - Copyright/legal boilerplate
-- Greetings/signatures (if this PDF contains email-like text)
 - Random noise from OCR (broken characters, repeated fragments)
 - Duplicates / repeated paragraphs
 
@@ -288,15 +262,13 @@ KEEP ONLY:
 - Problem statement
 - Scope (in-scope / out-of-scope)
 - Functional requirements
-- Non-functional requirements (performance, security, roles, compliance, constraints)
+- Non-functional requirements (performance, security, roles, constraints)
 - Assumptions, risks, open questions
-- Any measurable details (counts, time, SLAs)
+- Any measurable details
 
 OUTPUT RULES:
 - Output ONLY the cleaned text.
-- No JSON, no markdown, no headings, no explanations.
-- Use short paragraphs or bullets if it helps readability.
-- Do NOT invent content.
+- No JSON, no markdown, no headings.
 
 PDF_TEXT:
 <<<
@@ -304,12 +276,9 @@ PDF_TEXT:
 >>>
 """.strip()
 
-    result = call_ollama(system, user)
-    return result.strip()
-
+    return call_ollama(system, user, model=CLEAN_MODEL, temperature=0.0, num_ctx=2048, num_predict=450, timeout=300).strip()
 
 def clean_plain_text(text: str) -> str:
-    """Clean plain text using Ollama."""
     system = "You follow instructions exactly."
     user = f"""
 TASK: Extract ONLY actionable requirements and decisions from this text.
@@ -338,34 +307,38 @@ TEXT:
 >>>
 """.strip()
 
-    result = call_ollama(system, user)
+    # ✅ FIX: pass model
+    result = call_ollama(system, user, model=CLEAN_MODEL, temperature=0.0)
     return result.strip()
 
 
+# ---------------------------
+# PDF extraction
+# ---------------------------
+
 def extract_pdf_text(pdf_path: str) -> str:
-    """
-    Extract text from PDF using pdfplumber (native text only, no OCR).
-    Returns extracted text or empty string if no text found.
-    """
     try:
         pages_text = []
         with pdfplumber.open(pdf_path) as pdf:
             for idx, page in enumerate(pdf.pages, start=1):
                 t = (page.extract_text() or "").strip()
                 if t:
-                    pages_text.append(f"--- Page {idx} ---\n{t}")
-
-        result = "\n\n".join(pages_text).strip()
-        return result
+                    pages_text.append(f"{t}")
+        return "\n\n".join(pages_text).strip()
     except Exception as e:
         raise RuntimeError(f"Failed to extract PDF text: {str(e)}")
 
 
-def clean_pdf_file(pdf_path: str) -> str:
+def clean_pdf_file(pdf_path: str, *, use_llm: bool = False) -> str:
     """
-    Extract text from PDF and clean it using Ollama.
+    ✅ FAST default: deterministic cleaning only (no LLM).
     """
     extracted = extract_pdf_text(pdf_path)
     if not extracted:
         raise ValueError("No text extracted from PDF (OCR not enabled yet)")
-    return clean_pdf_text(extracted)
+
+    if use_llm:
+        return clean_pdf_text_llm(extracted)
+
+    # fast deterministic path
+    return normalize_pdf_text(extracted)

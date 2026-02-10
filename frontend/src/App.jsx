@@ -1,333 +1,386 @@
-import React, { useState, useEffect, useRef } from 'react'
+import React, { useEffect, useState } from "react";
 import {
   createSession,
   listSessions,
   getSessionMessages,
-  cleanText,
-  cleanFile,
-} from './api.js'
+  pipelineText,
+  pipelineFile,
+  renameSession,
+  deleteSession,
+  pipelineEdit,
+  exportBacklogXlsx, // ✅ NEW
+} from "./api";
+import "./styles.css";
 
-const App = () => {
-  const [sessions, setSessions] = useState([])
-  const [activeSessionId, setActiveSessionId] = useState(null)
-  const [messages, setMessages] = useState([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [mode, setMode] = useState('paste') // 'paste' or 'file'
-  const [inputType, setInputType] = useState('auto') // 'auto', 'email', 'transcript', 'plain'
-  const [pasteText, setPasteText] = useState('')
-  const [selectedFile, setSelectedFile] = useState(null)
-  const messagesEndRef = useRef(null)
+function Badge({ children }) {
+  return <span className="badge">{children}</span>;
+}
 
-  // Load sessions on mount
-  useEffect(() => {
-    loadSessions()
-  }, [])
-
-  // Auto-scroll to bottom
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages])
-
-  const loadSessions = async () => {
-    try {
-      const data = await listSessions()
-      setSessions(data)
-      setError('')
-    } catch (err) {
-      setError('Failed to load sessions')
-      console.error(err)
-    }
-  }
-
-  const loadSessionMessages = async (sessionId) => {
-    try {
-      const data = await getSessionMessages(sessionId)
-      setMessages(data)
-      setError('')
-    } catch (err) {
-      setError('Failed to load messages')
-      console.error(err)
-    }
-  }
-
-  const handleNewChat = async () => {
-    try {
-      setLoading(true)
-      const newSession = await createSession('New chat')
-      setActiveSessionId(newSession.id)
-      setMessages([])
-      setPasteText('')
-      setSelectedFile(null)
-      await loadSessions()
-      setError('')
-    } catch (err) {
-      setError('Failed to create new session')
-      console.error(err)
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleSelectSession = (sessionId) => {
-    setActiveSessionId(sessionId)
-    loadSessionMessages(sessionId)
-    setError('')
-  }
-
-  const handleCleanText = async () => {
-    if (!pasteText.trim()) {
-      setError('Please enter some text to clean')
-      return
-    }
-
-    if (!activeSessionId) {
-      try {
-        setLoading(true)
-        const newSession = await createSession('New chat')
-        setActiveSessionId(newSession.id)
-        await loadSessions()
-        await performCleanText(newSession.id)
-      } catch (err) {
-        setError('Failed to create session')
-        console.error(err)
-      } finally {
-        setLoading(false)
-      }
-    } else {
-      try {
-        setLoading(true)
-        await performCleanText(activeSessionId)
-      } catch (err) {
-        setError(err.response?.data?.detail || 'Cleaning failed')
-        console.error(err)
-      } finally {
-        setLoading(false)
-      }
-    }
-  }
-
-  const performCleanText = async (sessionId) => {
-    try {
-      const response = await cleanText(pasteText, sessionId, inputType)
-      setPasteText('')
-      await loadSessionMessages(sessionId)
-      await loadSessions()
-      setError('')
-    } catch (err) {
-      throw err
-    }
-  }
-
-  const handleCleanFile = async () => {
-    if (!selectedFile) {
-      setError('Please select a PDF file')
-      return
-    }
-
-    if (!activeSessionId) {
-      try {
-        setLoading(true)
-        const newSession = await createSession('New chat')
-        setActiveSessionId(newSession.id)
-        await loadSessions()
-        await performCleanFile(newSession.id)
-      } catch (err) {
-        setError('Failed to create session')
-        console.error(err)
-      } finally {
-        setLoading(false)
-      }
-    } else {
-      try {
-        setLoading(true)
-        await performCleanFile(activeSessionId)
-      } catch (err) {
-        setError(err.response?.data?.detail || 'File cleaning failed')
-        console.error(err)
-      } finally {
-        setLoading(false)
-      }
-    }
-  }
-
-  const performCleanFile = async (sessionId) => {
-    try {
-      await cleanFile(selectedFile, sessionId)
-      setSelectedFile(null)
-      const fileInput = document.querySelector('input[type="file"]')
-      if (fileInput) fileInput.value = ''
-      await loadSessionMessages(sessionId)
-      await loadSessions()
-      setError('')
-    } catch (err) {
-      throw err
-    }
-  }
-
-  const activeSession = sessions.find((s) => s.id === activeSessionId)
-  const formattedDate = activeSession
-    ? new Date(activeSession.created_at).toLocaleString()
-    : ''
-
+function ACBlock({ ac }) {
   return (
-    <div className="container">
-      {/* Sidebar */}
-      <div className="sidebar">
-        <div className="sidebar-header">
-          <button className="new-chat-btn" onClick={handleNewChat} disabled={loading}>
-            + New Chat
-          </button>
+    <div className="acBlock">
+      <div><b>Given:</b> {ac.given}</div>
+      <div><b>When:</b> {ac.when}</div>
+      <div><b>Then:</b> {ac.then}</div>
+    </div>
+  );
+}
+
+function StoryCard({ story }) {
+  return (
+    <div className="card">
+      <div className="cardHeader">
+        <div className="cardTitle">
+          <b>{story.story_id}</b>
+          {story.epic ? <span className="muted"> · {story.epic}</span> : null}
         </div>
-        <div className="sessions-list">
-          {sessions.length === 0 ? (
-            <div style={{ padding: '16px', textAlign: 'center', color: '#888', fontSize: '13px' }}>
-              No sessions yet
-            </div>
-          ) : (
-            sessions.map((session) => (
-              <div
-                key={session.id}
-                className={`session-item ${activeSessionId === session.id ? 'active' : ''}`}
-                onClick={() => handleSelectSession(session.id)}
-                title={session.title}
-              >
-                <div>{session.title}</div>
-                <div className="session-date">{new Date(session.created_at).toLocaleDateString()}</div>
-              </div>
-            ))
-          )}
-        </div>
+        <Badge>{story.priority || "Should"}</Badge>
       </div>
 
-      {/* Main Content */}
-      <div className="main-content">
-        {/* Header */}
-        {activeSession && (
-          <div className="chat-header">
-            <h2>{activeSession.title}</h2>
-            <div style={{ fontSize: '12px', color: '#888', marginTop: '4px' }}>
-              Created: {formattedDate}
-            </div>
-          </div>
-        )}
+      <div className="cardBody">
+        <div className="storyLine">{story.user_story}</div>
+        {story.description ? <div className="muted">{story.description}</div> : null}
 
-        {/* Messages Area */}
-        <div className="messages-area">
-          {!activeSessionId && (
-            <div className="empty-state">
-              <h3>Welcome to Backlog Builder</h3>
-              <p>Start a new chat or select an existing one to begin.</p>
-            </div>
-          )}
-          {activeSessionId && messages.length === 0 && (
-            <div className="empty-state">
-              <h3>No messages yet</h3>
-              <p>Paste text or upload a PDF below to get started.</p>
-            </div>
-          )}
-          {messages.map((msg, idx) => (
-            <div key={msg.id} className={`message ${msg.role}`}>
-              <div>
-                <div className="message-content">{msg.content}</div>
-                {msg.source_type && (
-                  <div className="message-meta">
-                    {msg.role === 'user' ? 'Input' : 'Cleaned'}: {msg.source_type}
-                    {msg.origin && msg.origin !== 'INLINE_TEXT' && ` • ${msg.origin}`}
-                  </div>
-                )}
+        <div className="sectionTitle">Acceptance Criteria</div>
+        <div className="acList">
+          {(story.acceptance_criteria || []).map((ac, i) => (
+            <ACBlock key={i} ac={ac} />
+          ))}
+        </div>
+
+        {story.linked_requirements?.length ? (
+          <div className="muted small">
+            Linked Requirements: {story.linked_requirements.join(", ")}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function BacklogBlock({ backlog }) {
+  if (!backlog) return null;
+
+  return (
+    <div className="panel backlogPanel">
+      <div className="panelHeader">
+        <div className="panelTitle">Product Backlog</div>
+      </div>
+
+      <div className="panelBody">
+        <div className="sectionTitle">Epics</div>
+        <ul className="epicList">
+          {(backlog.epics || []).filter(Boolean).map((e, i) => (
+            <li key={i}>{e}</li>
+          ))}
+        </ul>
+
+        <div className="sectionTitle">User Stories</div>
+        <div className="storyGrid">
+          {(backlog.user_stories || []).map((s) => (
+            <StoryCard key={s.story_id} story={s} />
+          ))}
+        </div>
+
+        <div className="sectionTitle">Open Questions</div>
+        {backlog.open_questions?.length ? (
+          <ul className="epicList">
+            {backlog.open_questions.map((q, i) => (
+              <li key={i}>{q}</li>
+            ))}
+          </ul>
+        ) : (
+          <div className="muted">No open questions.</div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [sessions, setSessions] = useState([]);
+  const [activeSessionId, setActiveSessionId] = useState(null);
+  const [messages, setMessages] = useState([]);
+
+  const [docType, setDocType] = useState("auto");
+  const [text, setText] = useState("");
+  const [file, setFile] = useState(null);
+
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const [editText, setEditText] = useState("");
+  const [editExtraText, setEditExtraText] = useState("");
+
+  async function refreshSessions() {
+    const data = await listSessions();
+    setSessions(data);
+    if (!activeSessionId && data?.length) setActiveSessionId(data[0].id);
+  }
+
+  async function loadMessages(sessionId) {
+    if (!sessionId) return;
+    const data = await getSessionMessages(sessionId);
+    setMessages(data);
+  }
+
+  useEffect(() => {
+    refreshSessions();
+    // eslint-disable-next-line
+  }, []);
+
+  useEffect(() => {
+    loadMessages(activeSessionId);
+    // eslint-disable-next-line
+  }, [activeSessionId]);
+
+  async function handleNewChat() {
+    const created = await createSession({ title: "New chat" });
+    await refreshSessions();
+    setActiveSessionId(created.id);
+    setMessages([]);
+    setError("");
+    setText("");
+    setFile(null);
+  }
+
+  async function handleGenerate() {
+    setError("");
+    setLoading(true);
+    try {
+      if (!activeSessionId) throw new Error("Create/select a session first.");
+
+      if (file) {
+        await pipelineFile(file, activeSessionId);
+      } else {
+        if (!text.trim()) throw new Error("Paste some text first.");
+        await pipelineText({
+          session_id: activeSessionId,
+          input_type: docType,
+          text,
+        });
+      }
+
+      await loadMessages(activeSessionId);
+      setText("");
+      setFile(null);
+    } catch (e) {
+      setError(e?.message || "Pipeline failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleEditBacklog() {
+    setError("");
+    setLoading(true);
+    try {
+      if (!activeSessionId) throw new Error("Select a session first.");
+      if (!editText.trim()) throw new Error("Enter edit instruction first.");
+
+      await pipelineEdit({
+        session_id: activeSessionId,
+        instruction: editText,
+        extra_text: editExtraText || null,
+        input_type: "auto",
+      });
+
+      await loadMessages(activeSessionId);
+      setEditText("");
+      setEditExtraText("");
+    } catch (e) {
+      setError(e?.message || "Edit failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // ✅ NEW: Export handler
+  async function handleExportXlsx() {
+    setError("");
+    try {
+      if (!activeSessionId) throw new Error("Select a session first.");
+      await exportBacklogXlsx(activeSessionId);
+    } catch (e) {
+      setError(e?.message || "Export failed");
+    }
+  }
+
+  function tryParseBacklog(content) {
+    try {
+      const obj = JSON.parse(content);
+      if (obj && obj.user_stories && obj.epics) return obj;
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  return (
+    <div className="appShell">
+      {/* LEFT: Sessions */}
+      <aside className="sidebar">
+        <button className="btnPrimary" onClick={handleNewChat}>
+          + New Chat
+        </button>
+
+        <div className="sessionList">
+          {sessions.map((s) => (
+            <div key={s.id} className={`sessionRow ${s.id === activeSessionId ? "active" : ""}`}>
+              <button
+                className="sessionItem sessionMain"
+                onClick={() => {
+                  setActiveSessionId(s.id);
+                  setError("");
+                }}
+                title={s.title}
+              >
+                <div className="sessionTitle">{s.title || "Untitled"}</div>
+                <div className="sessionDate">{s.created_at?.slice(0, 10)}</div>
+              </button>
+
+              <div className="sessionActions">
+                <button
+                  className="iconBtn"
+                  title="Rename"
+                  onClick={async () => {
+                    const next = window.prompt("Rename session:", s.title || "");
+                    if (next == null) return;
+                    const title = next.trim();
+                    if (!title) return;
+                    await renameSession(s.id, title);
+                    await refreshSessions();
+                  }}
+                >
+                  ✏️
+                </button>
+
+                <button
+                  className="iconBtn danger"
+                  title="Delete"
+                  onClick={async () => {
+                    const ok = window.confirm("Delete this session and all messages?");
+                    if (!ok) return;
+
+                    await deleteSession(s.id);
+
+                    const remaining = sessions.filter((x) => x.id !== s.id);
+                    if (s.id === activeSessionId) {
+                      setActiveSessionId(remaining.length ? remaining[0].id : null);
+                      setMessages([]);
+                    }
+
+                    await refreshSessions();
+                  }}
+                >
+                  🗑️
+                </button>
               </div>
             </div>
           ))}
-          <div ref={messagesEndRef} />
         </div>
+      </aside>
 
-        {/* Input/Cleaner Area */}
-        <div className="input-area">
-          {error && <div className="error-message">{error}</div>}
+      {/* MAIN */}
+      <main className="mainStack">
+        <div className="chatPanel">
+          {messages.length ? (
+            messages.map((m, idx) => {
+              const backlogObj = m.role === "assistant" ? tryParseBacklog(m.content) : null;
 
-          {activeSessionId && (
-            <>
-              <div className="input-header">
-                <h3>Clean Document</h3>
-                <div className="mode-toggle">
-                  <button
-                    className={`mode-btn ${mode === 'paste' ? 'active' : ''}`}
-                    onClick={() => setMode('paste')}
-                  >
-                    Paste Text
-                  </button>
-                  <button
-                    className={`mode-btn ${mode === 'file' ? 'active' : ''}`}
-                    onClick={() => setMode('file')}
-                  >
-                    Upload PDF
-                  </button>
-                </div>
-              </div>
-
-              {mode === 'paste' ? (
-                <>
-                  <label style={{ display: 'block', fontSize: '13px', marginBottom: '8px' }}>
-                    Document Type:{' '}
-                    <select
-                      className="input-type-select"
-                      value={inputType}
-                      onChange={(e) => setInputType(e.target.value)}
-                    >
-                      <option value="auto">Auto-detect</option>
-                      <option value="email">Email</option>
-                      <option value="transcript">Meeting Transcript</option>
-                      <option value="plain">Plain Text</option>
-                    </select>
-                  </label>
-                  <textarea
-                    placeholder="Paste email, meeting transcript, or any text here..."
-                    value={pasteText}
-                    onChange={(e) => setPasteText(e.target.value)}
-                    disabled={loading}
-                  />
-                  <button
-                    className={`clean-btn ${loading ? 'loading' : ''}`}
-                    onClick={handleCleanText}
-                    disabled={loading}
-                  >
-                    {loading && <span className="loading-spinner" />}
-                    {loading ? 'Cleaning...' : 'Clean Text'}
-                  </button>
-                </>
-              ) : (
-                <>
-                  <div className="file-input-wrapper">
-                    <input
-                      type="file"
-                      accept=".pdf"
-                      onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                      disabled={loading}
-                    />
+              if (backlogObj) {
+                return (
+                  <div key={idx} className="chatRow">
+                    <BacklogBlock backlog={backlogObj} />
                   </div>
-                  <button
-                    className={`clean-btn ${loading ? 'loading' : ''}`}
-                    onClick={handleCleanFile}
-                    disabled={loading}
-                  >
-                    {loading && <span className="loading-spinner" />}
-                    {loading ? 'Processing...' : 'Clean PDF'}
-                  </button>
-                </>
-              )}
-            </>
-          )}
+                );
+              }
 
-          {!activeSessionId && (
-            <div style={{ padding: '16px', textAlign: 'center', color: '#888' }}>
-              <p>Create a new chat to get started.</p>
-            </div>
+              return (
+                <div key={idx} className={`chatRow ${m.role === "user" ? "userRow" : "assistantRow"}`}>
+                  <div className="chatBubble">
+                    <div className="chatMeta muted small">
+                      {m.role} · {m.created_at?.replace("T", " ").slice(0, 16)}
+                    </div>
+                    <pre className="chatText">{m.content}</pre>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="muted">No messages yet. Paste text below and generate backlog.</div>
           )}
         </div>
-      </div>
-    </div>
-  )
-}
 
-export default App
+        {/* Input panel */}
+        <div className="panel">
+          <div className="panelHeader">
+            <div className="panelTitle">Generate Product Backlog</div>
+          </div>
+
+          <div className="panelBody">
+            <div className="toolbar">
+              <label className="label">Document Type:</label>
+              <select className="select" value={docType} onChange={(e) => setDocType(e.target.value)}>
+                <option value="auto">Auto Detect</option>
+                <option value="email">Email</option>
+                <option value="transcript">Meeting Transcript</option>
+                <option value="plain">Plain Text</option>
+              </select>
+
+              <div className="spacer" />
+
+              <label className="fileBtn">
+                Upload File
+                <input
+                  type="file"
+                  accept=".pdf,.msg,application/pdf,application/vnd.ms-outlook"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                />
+              </label>
+
+              <button className="btnPrimary" onClick={handleGenerate} disabled={loading}>
+                {loading ? "Generating..." : "Generate Backlog"}
+              </button>
+
+              {/* ✅ NEW: Export button */}
+              <button className="btnPrimary" onClick={handleExportXlsx} disabled={loading || !activeSessionId}>
+                Export XLSX
+              </button>
+            </div>
+
+            <div className="sectionTitle">Edit / Append Backlog</div>
+
+            <input
+              className="textarea"
+              style={{ minHeight: 42 }}
+              placeholder="Type instruction: e.g. 'add 3 more user stories', 'add WhatsApp reminders', 'add more AC for US2'"
+              value={editText}
+              onChange={(e) => setEditText(e.target.value)}
+            />
+
+            <button className="btnPrimary" onClick={handleEditBacklog} disabled={loading}>
+              {loading ? "Updating..." : "Update Backlog"}
+            </button>
+
+            {!file ? (
+              <textarea
+                className="textarea"
+                placeholder="Paste email / meeting transcript / text here..."
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+            ) : (
+              <div className="muted">
+                Selected File: <b>{file.name}</b>
+                <button className="btnLink" onClick={() => setFile(null)}>Clear</button>
+              </div>
+            )}
+
+            {error ? <div className="errorBox">{error}</div> : null}
+          </div>
+        </div>
+      </main>
+    </div>
+  );
+}
